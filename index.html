@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>User Panel</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+
+    <style>
+        :root {
+            --tg-theme-bg-color: #ffffff;
+            --tg-theme-secondary-bg-color: #f4f4f7;
+            --tg-theme-text-color: #000000;
+            --tg-theme-hint-color: #707579;
+            --tg-theme-button-color: #3390ec;
+            --tg-theme-button-text-color: #ffffff;
+            --accent-gradient: linear-gradient(135deg, #3390ec, #2878c7);
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--tg-theme-secondary-bg-color);
+            color: var(--tg-theme-text-color);
+            margin: 0;
+            padding: 0;
+            padding-bottom: 80px; /* Space for nav */
+            overflow-x: hidden;
+        }
+
+        /* Utility */
+        .hidden { display: none !important; }
+        .card {
+            background: var(--tg-theme-bg-color);
+            border-radius: 15px;
+            padding: 15px;
+            margin: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+        }
+
+        /* Header */
+        .header {
+            display: flex;
+            align-items: center;
+            padding: 20px;
+            background: var(--tg-theme-bg-color);
+            border-bottom-left-radius: 20px;
+            border-bottom-right-radius: 20px;
+        }
+        .profile-pic {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            margin-right: 12px;
+            background: #eee;
+        }
+        .header-info h2 { margin: 0; font-size: 18px; }
+        .header-info p { margin: 2px 0 0; color: var(--tg-theme-hint-color); font-size: 12px; }
+
+        /* Announcement */
+        #announcement-banner {
+            background: #fff9c4;
+            padding: 12px;
+            margin: 10px;
+            border-radius: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-left: 5px solid #fbc02d;
+        }
+
+        /* Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            padding: 10px;
+        }
+        .stat-card {
+            background: var(--tg-theme-bg-color);
+            padding: 15px;
+            border-radius: 12px;
+            text-align: center;
+        }
+        .stat-card .val { font-size: 18px; font-weight: bold; display: block; }
+        .stat-card .lbl { font-size: 11px; color: var(--tg-theme-hint-color); text-transform: uppercase; }
+
+        /* Task Cards */
+        .task-card {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+        .task-row { display: flex; justify-content: space-between; align-items: center; }
+        .task-btn-group { display: flex; gap: 8px; margin-top: 5px; }
+        
+        /* Buttons */
+        .btn {
+            border: none;
+            padding: 10px 15px;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            font-size: 14px;
+            transition: opacity 0.2s;
+        }
+        .btn-primary { background: var(--tg-theme-button-color); color: var(--tg-theme-button-text-color); width: 100%; }
+        .btn-outline { border: 1px solid var(--tg-theme-button-color); color: var(--tg-theme-button-color); background: transparent; flex: 1; }
+        .btn-claim { background: #4caf50; color: white; flex: 1; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        /* Navigation */
+        .nav-bar {
+            position: fixed;
+            bottom: 0;
+            width: 100%;
+            background: var(--tg-theme-bg-color);
+            display: flex;
+            justify-content: space-around;
+            padding: 10px 0;
+            border-top: 1px solid rgba(0,0,0,0.1);
+            z-index: 1000;
+        }
+        .nav-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-size: 10px;
+            color: var(--tg-theme-hint-color);
+            text-decoration: none;
+        }
+        .nav-item.active { color: var(--tg-theme-button-color); }
+        .nav-icon { font-size: 20px; margin-bottom: 4px; }
+
+        /* Form Inputs */
+        input {
+            width: 100%;
+            padding: 12px;
+            margin: 8px 0;
+            border-radius: 8px;
+            border: 1px solid #ddd;
+            background: var(--tg-theme-bg-color);
+            color: var(--tg-theme-text-color);
+        }
+
+        /* Loading Overlay */
+        #loader {
+            position: fixed;
+            inset: 0;
+            background: var(--tg-theme-bg-color);
+            z-index: 2000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loader">Loading App...</div>
+
+    <div id="app" class="hidden">
+        
+        <div id="header-global" class="header">
+            <img id="user-photo" class="profile-pic" src="" alt="">
+            <div class="header-info">
+                <h2 id="user-name">Loading...</h2>
+                <p id="user-id-display">ID: 00000000</p>
+            </div>
+        </div>
+
+        <section id="tab-dashboard" class="tab-content">
+            <div id="announcement-banner" class="hidden">
+                <div id="announcement-text" style="font-size: 13px; font-weight: 500;"></div>
+                <button onclick="this.parentElement.remove()" style="border:none; background:transparent; font-size: 18px;">&times;</button>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-card"><span class="val" id="stat-coins">0</span><span class="lbl">Balance</span></div>
+                <div class="stat-card"><span class="val" id="stat-refer">0</span><span class="lbl">Refers</span></div>
+                <div class="stat-card"><span class="val" id="stat-withdraw">0</span><span class="lbl">Withdrawals</span></div>
+                <div class="stat-card"><span class="val" id="stat-tasks">0</span><span class="lbl">Completed</span></div>
+            </div>
+
+            <div class="card">
+                <h3>Quick Tasks</h3>
+                <div id="quick-tasks-list"></div>
+            </div>
+
+            <div class="card">
+                <h3>Referral Program</h3>
+                <p style="font-size: 13px; color: var(--tg-theme-hint-color);">Invite friends and earn rewards!</p>
+                <input type="text" id="ref-link" readonly>
+                <button class="btn btn-primary" onclick="copyRef()">Copy Link</button>
+            </div>
+        </section>
+
+        <section id="tab-tasks" class="tab-content hidden">
+            <div style="padding: 10px;">
+                <input type="text" id="task-search" placeholder="Search tasks by name or type..." oninput="renderAllTasks()">
+                <div id="all-tasks-list"></div>
+            </div>
+        </section>
+
+        <section id="tab-withdraw" class="tab-content hidden">
+            <div class="card">
+                <h3>Withdraw Funds</h3>
+                <label>UPI ID</label>
+                <input type="text" id="withdraw-upi" placeholder="example@ybl">
+                <label>Amount (₹)</label>
+                <input type="number" id="withdraw-amount" placeholder="Minimum 100">
+                <button class="btn btn-primary" onclick="submitWithdrawal()">Request Withdrawal</button>
+            </div>
+            <div class="card">
+                <h3>Recent History</h3>
+                <div id="withdrawal-history"></div>
+            </div>
+        </section>
+
+        <section id="tab-profile" class="tab-content hidden">
+            <div class="card" style="text-align: center;">
+                <img id="profile-big-pic" class="profile-pic" style="width: 80px; height: 80px; margin: 0 auto 10px;" src="" alt="">
+                <h2 id="profile-name"></h2>
+                <p id="profile-id"></p>
+            </div>
+            <div class="card">
+                <p><strong>Referred By:</strong> <span id="profile-refby">None</span></p>
+                <p><strong>Account Status:</strong> Active</p>
+                <button class="btn btn-outline" style="width:100%; margin-bottom: 10px;" onclick="location.reload()">Refresh Profile</button>
+                <button class="btn btn-primary" onclick="copyRef()">Copy Referral Link</button>
+            </div>
+        </section>
+
+    </div>
+
+    <nav class="nav-bar">
+        <a href="#" class="nav-item active" onclick="switchTab('dashboard', event)">
+            <span class="nav-icon">🏠</span><span>Home</span>
+        </a>
+        <a href="#" class="nav-item" onclick="switchTab('tasks', event)">
+            <span class="nav-icon">🎯</span><span>Tasks</span>
+        </a>
+        <a href="#" class="nav-item" onclick="switchTab('withdraw', event)">
+            <span class="nav-icon">💰</span><span>Wallet</span>
+        </a>
+        <a href="#" class="nav-item" onclick="switchTab('profile', event)">
+            <span class="nav-icon">👤</span><span>Profile</span>
+        </a>
+    </nav>
+
+    <script>
+        // --- CONFIGURATION ---
+        const firebaseConfig = {
+  apiKey: "AIzaSyDaAzlJODw1ysmOU2bRANO0qKKP-5OSIe8",
+  authDomain: "earning-bot52.firebaseapp.com",
+  databaseURL: "https://earning-bot52-default-rtdb.firebaseio.com",
+  projectId: "earning-bot52",
+  storageBucket: "earning-bot52.firebasestorage.app",
+  messagingSenderId: "786409845152",
+  appId: "1:786409845152:web:5d4002e0131dcd959b34c5"
+    };
+        const BOT_USERNAME = "@Realearning42_bot"; // Without @
+
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        // App State
+        let tg = window.Telegram.WebApp;
+        let userData = null;
+        let allTasks = [];
+        let userClaims = new Set();
+
+        // --- INITIALIZATION ---
+        function initApp() {
+            tg.expand();
+            tg.ready();
+
+            const user = tg.initDataUnsafe?.user || { id: 12345, first_name: "Test User", photo_url: "" };
+            const startParam = tg.initDataUnsafe?.start_param || null;
+
+            document.getElementById('user-photo').src = user.photo_url || 'https://via.placeholder.com/50';
+            document.getElementById('profile-big-pic').src = user.photo_url || 'https://via.placeholder.com/80';
+            document.getElementById('user-name').innerText = user.first_name;
+            document.getElementById('profile-name').innerText = user.first_name;
+            document.getElementById('user-id-display').innerText = `ID: ${user.id}`;
+            document.getElementById('profile-id').innerText = `ID: ${user.id}`;
+            document.getElementById('ref-link').value = `https://t.me/${BOT_USERNAME}?start=${user.id}`;
+
+            handleUserSync(user, startParam);
+        }
+
+        async function handleUserSync(tgUser, refBy) {
+            const userRef = db.collection('users').doc(tgUser.id.toString());
+            const doc = await userRef.get();
+
+            if (!doc.exists) {
+                // New User Creation
+                userData = {
+                    id: tgUser.id,
+                    name: tgUser.first_name,
+                    photoURL: tgUser.photo_url || "",
+                    coins: 0,
+                    reffer: 0,
+                    refferBy: refBy, // Only set on creation
+                    tasksCompleted: 0,
+                    totalWithdrawals: 0
+                };
+                await userRef.set(userData);
+            } else {
+                userData = doc.data();
+            }
+
+            // Realtime listeners
+            setupRealtimeListeners(tgUser.id);
+            document.getElementById('loader').classList.add('hidden');
+            document.getElementById('app').classList.remove('hidden');
+        }
+
+        function setupRealtimeListeners(uid) {
+            // User stats
+            db.collection('users').doc(uid.toString()).onSnapshot(doc => {
+                const d = doc.data();
+                if(!d) return;
+                document.getElementById('stat-coins').innerText = d.coins;
+                document.getElementById('stat-refer').innerText = d.reffer;
+                document.getElementById('stat-withdraw').innerText = d.totalWithdrawals;
+                document.getElementById('stat-tasks').innerText = d.tasksCompleted;
+                document.getElementById('profile-refby').innerText = d.refferBy || "None";
+            });
+
+            // Announcements
+            db.collection('announcements').orderBy('createdAt', 'desc').limit(1).onSnapshot(snap => {
+                if(!snap.empty) {
+                    const ann = snap.docs[0].data();
+                    document.getElementById('announcement-banner').classList.remove('hidden');
+                    document.getElementById('announcement-text').innerText = ann.title;
+                }
+            });
+
+            // User Claims (to hide completed tasks)
+            db.collection('user_claims').where('userId', '==', uid).onSnapshot(snap => {
+                userClaims = new Set(snap.docs.map(d => d.data().taskId));
+                renderAllTasks();
+                renderQuickTasks();
+            });
+
+            // Tasks List
+            db.collection('tasks').onSnapshot(snap => {
+                allTasks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                renderAllTasks();
+                renderQuickTasks();
+            });
+
+            // Withdrawal History
+            db.collection('withdrawals').where('userId', '==', uid).orderBy('createdAt', 'desc').limit(3).onSnapshot(snap => {
+                const histDiv = document.getElementById('withdrawal-history');
+                histDiv.innerHTML = snap.docs.map(d => {
+                    const w = d.data();
+                    return `<div style="font-size:12px; border-bottom:1px solid #eee; padding: 8px 0;">
+                        <b>₹${w.amount}</b> - <span style="color: ${w.status === 'pending' ? 'orange' : 'green'}">${w.status}</span><br>
+                        <small>${w.createdAt?.toDate().toLocaleDateString()}</small>
+                    </div>`;
+                }).join('') || '<p>No history yet</p>';
+            });
+        }
+
+        // --- RENDERING ---
+
+        function renderQuickTasks() {
+            const container = document.getElementById('quick-tasks-list');
+            const filtered = allTasks.filter(t => !userClaims.has(t.id)).slice(0, 3);
+            container.innerHTML = filtered.map(t => createTaskCard(t)).join('') || '<p>No tasks available!</p>';
+        }
+
+        function renderAllTasks() {
+            const container = document.getElementById('all-tasks-list');
+            const search = document.getElementById('task-search').value.toLowerCase();
+            const filtered = allTasks.filter(t => 
+                (t.name.toLowerCase().includes(search) || t.type.toLowerCase().includes(search))
+            );
+            container.innerHTML = filtered.map(t => createTaskCard(t)).join('') || '<p>No tasks found.</p>';
+        }
+
+        function createTaskCard(t) {
+            const isClaimed = userClaims.has(t.id);
+            return `
+                <div class="card task-card">
+                    <div class="task-row">
+                        <div>
+                            <div style="font-weight: bold;">${t.name}</div>
+                            <div style="font-size: 11px; color: var(--tg-theme-hint-color);">${t.type}</div>
+                        </div>
+                        <div style="font-weight: bold; color: #4caf50;">+₹${t.reward}</div>
+                    </div>
+                    <div class="task-btn-group">
+                        <button class="btn btn-outline" onclick="window.open('${t.link}', '_blank')">Open Link</button>
+                        <button class="btn btn-claim" ${isClaimed ? 'disabled' : ''} onclick="claimTask('${t.id}', ${t.reward})">
+                            ${isClaimed ? 'Claimed' : 'Claim Reward'}
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- ACTIONS ---
+
+        async function claimTask(taskId, reward) {
+            const uid = tg.initDataUnsafe?.user?.id || 12345;
+            const claimId = `${uid}_${taskId}`;
+            const claimRef = db.collection('user_claims').doc(claimId);
+            const userRef = db.collection('users').doc(uid.toString());
+
+            try {
+                await db.runTransaction(async (transaction) => {
+                    const claimDoc = await transaction.get(claimRef);
+                    if (claimDoc.exists) throw "Already claimed!";
+
+                    transaction.set(claimRef, {
+                        userId: uid,
+                        taskId: taskId,
+                        claimedAt: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+
+                    transaction.update(userRef, {
+                        coins: firebase.firestore.FieldValue.increment(reward),
+                        tasksCompleted: firebase.firestore.FieldValue.increment(1)
+                    });
+                });
+                tg.showAlert("Success! Reward added to your balance.");
+            } catch (e) {
+                tg.showAlert(e);
+            }
+        }
+
+        async function submitWithdrawal() {
+            const upi = document.getElementById('withdraw-upi').value;
+            const amt = parseFloat(document.getElementById('withdraw-amount').value);
+            const uid = tg.initDataUnsafe?.user?.id || 12345;
+            const userRef = db.collection('users').doc(uid.toString());
+
+            if(!upi || amt < 100) return tg.showAlert("Min withdrawal ₹100 and UPI ID is required.");
+
+            try {
+                const userSnap = await userRef.get();
+                if(userSnap.data().coins < amt) return tg.showAlert("Insufficient balance!");
+
+                await db.collection('withdrawals').add({
+                    userId: uid,
+                    upi: upi,
+                    amount: amt,
+                    status: 'pending',
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+
+                await userRef.update({
+                    coins: firebase.firestore.FieldValue.increment(-amt),
+                    totalWithdrawals: firebase.firestore.FieldValue.increment(amt)
+                });
+
+                tg.showAlert("Withdrawal request sent!");
+                document.getElementById('withdraw-amount').value = '';
+            } catch(e) {
+                tg.showAlert("Error: " + e.message);
+            }
+        }
+
+        function switchTab(tabId, event) {
+            if(event) event.preventDefault();
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.add('hidden'));
+            document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+            
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            if(event) event.currentTarget.classList.add('active');
+            
+            if(tabId === 'tasks') renderAllTasks();
+        }
+
+        function copyRef() {
+            const copyText = document.getElementById("ref-link");
+            copyText.select();
+            copyText.setSelectionRange(0, 99999);
+            navigator.clipboard.writeText(copyText.value);
+            tg.showScanQrPopup({ text: "Copied!" }); // Hack to show a quick message
+            setTimeout(() => tg.closeScanQrPopup(), 1000);
+        }
+
+        // Init on load
+        window.onload = initApp;
+    </script>
+</body>
+</html>
